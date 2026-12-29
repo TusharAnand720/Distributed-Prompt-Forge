@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: account-service
+  config:
+    import: configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+
+
+logging:
+  level:
+    org.springframework.security.web.access.intercept: TRACE
+    org.springframework.security.web.util.matcher: TRACE

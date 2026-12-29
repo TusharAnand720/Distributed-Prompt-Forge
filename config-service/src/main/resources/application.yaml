@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: config-service
+
+  cloud:
+    config.server.git:
+      uri: https://github.com/TusharAnand720/promptforge-config-server
+      username: TusharAnand720
+      password: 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
+      default-label: main
+
+server.port: 8888
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  health:
+    config:
+      enabled: false
+
+
+---
+
+spring:
+  confing:
+    activate:
+      on-profile: k8s
+
+  cloud:
+    discovery:
+      enabled: false
+    config.server.git:
+      uri: https://github.com/TusharAnand720/promptforge-config-server
+      username: ${GIT_USERNAME}
+      password: ${GIT_PASSWORD}
+      default-label: main
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
