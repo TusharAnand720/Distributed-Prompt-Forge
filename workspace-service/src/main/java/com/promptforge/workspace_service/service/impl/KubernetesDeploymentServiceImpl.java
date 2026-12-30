@@ -155,6 +155,7 @@ public class KubernetesDeploymentServiceImpl implements DeploymentService {
             } else {
                 data.get(30, TimeUnit.SECONDS);
             }
+            
         } catch (Exception e) {
             log.error("Error executing command in pod {}: {}", podName, e.getMessage());
             throw new RuntimeException(e);
