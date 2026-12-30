@@ -8,6 +8,7 @@ import io.fabric8.kubernetes.client.dsl.ExecListener;
 import io.fabric8.kubernetes.client.dsl.ExecWatch;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -21,14 +22,27 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class KubernetesDeploymentServiceImpl implements DeploymentService {
 
-    private static final String NAMESPACE = "promptforge-apps";
+    //    private static final String NAMESPACE = "promptforge-apps";
+//    private static final String POOL_LABEL = "status";
+//    private static final String PROJECT_LABEL = "project-id";
+//    private static final String IDLE = "idle";
+//    private static final String BUSY = "busy";
+//    private static final String SYNCER_CONTAINER = "syncer";
+//    private static final String RUNNER_CONTAINER = "runner";
+//    private static final String REVERSE_PROXY_PORT = "8090";
+
+    @Value("${app.preview.proxy-port}")
+    private final String PROXY_PORT;
+    @Value("${app.preview.namespace}")
+    private final String NAMESPACE;
+    @Value("${app.preview.domain}")
+    private final String DOMAIN;
     private static final String POOL_LABEL = "status";
     private static final String PROJECT_LABEL = "project-id";
     private static final String IDLE = "idle";
     private static final String BUSY = "busy";
     private static final String SYNCER_CONTAINER = "syncer";
     private static final String RUNNER_CONTAINER = "runner";
-    private static final String REVERSE_PROXY_PORT = "8090";
 
     private final KubernetesClient kubernetesClient;
     private final StringRedisTemplate redisTemplate;
@@ -36,21 +50,23 @@ public class KubernetesDeploymentServiceImpl implements DeploymentService {
     @Override
     public DeployResponse deploy(Long projectId) {
 
-        String domain = "project-" + projectId + ".app.domain.com";
+        String domain = "project-" + projectId + DOMAIN;
+
+        String formatedUrl = PROXY_PORT.equals("80")
+                ? "http://" + domain
+                : "http://" + domain + ":" + PROXY_PORT;
 
         Pod existingPod = findActivePod(projectId);
 
         if (existingPod != null) {
-            registerRoute(domain, existingPod);
             log.info("Found existing active pod for project {}: {}", projectId, existingPod.getMetadata().getName());
-            return new DeployResponse("http://" + domain + ":" + REVERSE_PROXY_PORT);
+            registerRoute(domain, existingPod);
+            return new DeployResponse(formatedUrl);
         }
-
-
-        return claimAndStartPod(projectId, domain);
+        return claimAndStartPod(projectId, domain, formatedUrl);
     }
 
-    private DeployResponse claimAndStartPod(Long projectId, String domain) {
+    private DeployResponse claimAndStartPod(Long projectId, String domain, String formatedUrl) {
 
         try {
             Pod idlePod = kubernetesClient.pods()
@@ -74,7 +90,7 @@ public class KubernetesDeploymentServiceImpl implements DeploymentService {
             // SYNCER CONTAINER: Initial sync and start watching for changes
             {
                 String initialSyncCmd = String.format(
-                        "mc mirror --overwrite myminio/projects/%d/ /app/",
+                        "rm -rf /app/* && mc mirror --overwrite myminio/projects/%d/ /app/",
                         projectId
                 );
                 log.info("Starting initial sync for project {} in syncer container of pod {}: {}", projectId, podName, initialSyncCmd);
@@ -95,9 +111,9 @@ public class KubernetesDeploymentServiceImpl implements DeploymentService {
                 execCommand(podName, RUNNER_CONTAINER, "sh", "-c", startAppCmd);
 
                 registerRoute(domain, idlePod);
-                log.info("Registered route for project {}: http://{}:{}", projectId, domain, REVERSE_PROXY_PORT);
+                log.info("Registered route for project {}: http://{}:{}", projectId, domain, PROXY_PORT);
             }
-            return new DeployResponse("http://" + domain + ":" + REVERSE_PROXY_PORT);
+            return new DeployResponse("http://" + domain + ":" + PROXY_PORT);
         } catch (Exception e) {
             log.error("Error during deployment of project {}: {}", projectId, e.getMessage());
             throw new RuntimeException(e);
